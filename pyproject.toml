@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "stackshift"
+version = "0.1.0"
+description = "An honest growing-vs-declining signal for a tech stack, built from real public GitHub language-usage data rather than vibes or sponsored surveys."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+dependencies = [
+    "requests",
+    "typer",
+    "rich",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+stackshift = "stackshift.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["stackshift"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"web" = "web"
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "stackshift/*",
+    "web/*",
+]
+
+[tool.hatch.build]
+include = [
+    "stackshift/*",
+    "web/*",
+]
+
+[tool.pytest.ini_options]
+markers = ["network: hits a live external API"]
+pythonpath = ["."]

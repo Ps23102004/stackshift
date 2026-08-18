@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>StackShift</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  .stage{ width: 100%; max-width: 900px; margin: 0 auto; padding: 24px 22px 128px; display: flex; flex-direction: column; gap: 28px; }
+  .tabs{ display: flex; gap: 8px; flex-wrap: wrap; }
+  .tab-btn{ font: inherit; font-size: 14px; font-weight: 600; padding: 8px 18px; border-radius: 999px; border: 1px solid rgba(0,0,0,0.1); background: rgba(0,0,0,0.03); color: var(--ink-soft); cursor: pointer; }
+  .tab-btn.active{ background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tab-btn:disabled{ opacity: .45; cursor: wait; }
+  .app-section{ display: none; }
+  .app-section.active{ display: block; }
+  @media (prefers-color-scheme: dark){ .tab-btn{ background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.12); } }
+</style>
+</head>
+<body>
+  <header class="nav">
+    <a class="logo" href="app.html#board" aria-label="StackShift home">StackShift<span class="dot"></span></a>
+  </header>
+  <main class="stage">
+    <div class="tabs" role="tablist" aria-label="StackShift sections">
+      <button class="tab-btn" data-section="board" type="button" role="tab" aria-controls="section-board">Board</button>
+      <button class="tab-btn" data-section="language" type="button" role="tab" aria-controls="section-language">Language</button>
+      <button class="tab-btn" data-section="compare" type="button" role="tab" aria-controls="section-compare">Compare</button>
+    </div>
+    <section id="section-board" class="app-section" role="tabpanel"></section>
+    <section id="section-language" class="app-section" role="tabpanel"></section>
+    <section id="section-compare" class="app-section" role="tabpanel"></section>
+  </main>
+  <script src="lib/state.js"></script>
+  <script src="lib/nav.js"></script>
+  <script>
+    (function(){
+      "use strict";
+      window.appState = StackShiftState.createState({ language: '' });
+      var SECTIONS = ['board', 'language', 'compare'];
+      var registry = {};
+      var currentSection = null;
+      window.AppShell = {
+        registerSection: function(id, handlers){ registry[id] = handlers; },
+        showSection: function(id){
+          if (SECTIONS.indexOf(id) === -1) id = 'board';
+          currentSection = id;
+          SECTIONS.forEach(function(s){
+            var isActive = s === id;
+            var panel = document.getElementById('section-' + s);
+            var button = document.querySelector('.tab-btn[data-section="' + s + '"]');
+            panel.classList.toggle('active', isActive);
+            button.classList.toggle('active', isActive);
+            panel.setAttribute('aria-hidden', isActive ? 'false' : 'true');
+            button.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            button.setAttribute('tabindex', isActive ? '0' : '-1');
+          });
+          location.hash = id;
+          if (registry[id] && !registry[id]._mounted){
+            registry[id]._mounted = true;
+            registry[id].mount(document.getElementById('section-' + id), window.appState);
+          }
+        }
+      };
+      window.appState.subscribe(function(newState){
+        Object.keys(registry).forEach(function(id){
+          if (registry[id]._mounted && typeof registry[id].onFilterChange === 'function'){
+            registry[id].onFilterChange(newState);
+          }
+        });
+      });
+      document.querySelectorAll('.tab-btn').forEach(function(btn){
+        btn.addEventListener('click', function(){ AppShell.showSection(btn.dataset.section); });
+      });
+      window.addEventListener('hashchange', function(){
+        var target = location.hash.replace('#', '') || 'board';
+        if (target !== currentSection) AppShell.showSection(target);
+      });
+      document.addEventListener('mousemove', function(e){
+        document.documentElement.style.setProperty('--mx', e.clientX + 'px');
+        document.documentElement.style.setProperty('--my', e.clientY + 'px');
+      }, { passive: true });
+      document.addEventListener('DOMContentLoaded', function(){
+        StackShiftNav.init();
+        var initial = location.hash.replace('#', '') || 'board';
+        var tabButtons = document.querySelectorAll('.tab-btn');
+        // window.STACKSHIFT_MOCK already holds the hardcoded mock (lib/mock.js loaded
+        // above) so the app still works when app.html is opened without `stackshift serve`.
+        // A live board, when reachable, replaces it before ANY section mounts — tabs are
+        // disabled meanwhile so a click during the ~90s cold fetch can't mount a section
+        // against the mock and pin it there for the rest of the session.
+        window.STACKSHIFT_LIVE = false;
+        tabButtons.forEach(function(btn){ btn.disabled = true; });
+        StackShiftApi.board().then(function(data){
+          window.STACKSHIFT_MOCK = data;
+          window.STACKSHIFT_LIVE = true;
+        }).catch(function(){
+          /* offline / no server / board build failed — sections show the sample-data
+             banner themselves (see STACKSHIFT_LIVE) rather than silently passing off
+             the mock.js fallback as real. */
+        }).then(function(){
+          tabButtons.forEach(function(btn){ btn.disabled = false; });
+          AppShell.showSection(initial);
+        });
+      });
+    })();
+  </script>
+  <script src="lib/mock.js"></script>
+  <script src="lib/api.js"></script>
+  <script src="sections/board.js"></script>
+  <script src="sections/language.js"></script>
+  <script src="sections/compare.js"></script>
+</body>
+</html>
